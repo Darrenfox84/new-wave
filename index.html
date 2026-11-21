@@ -1827,7 +1827,78 @@ $("startAccountDeletion").onclick = () =>
 
 $("cancelAccountDeletion").onclick = () =>
   handleAccountDeletion("cancel");
+// NEW WAVE — UNREAD MESSAGE NOTIFICATIONS
+const originalLoadMessages = loadMessages;
 
+refreshMessageBadge = async function () {
+  if (!currentUser) {
+      updateMessageBadge(0);
+          return;
+            }
+
+              const userId = currentUser.id;
+
+                const [requests, unread] = await Promise.all([
+                    supabase.from("message_requests")
+                          .select("id", { count: "exact", head: true })
+                                .eq("receiver_id", userId)
+                                      .eq("status", "pending"),
+
+                                          supabase.from("messages")
+                                                .select("id", { count: "exact", head: true })
+                                                      .eq("receiver_id", userId)
+                                                            .is("read_at", null)
+                                                              ]);
+
+                                                                if (currentUser?.id !== userId) return;
+                                                                  if (requests.error || unread.error) {
+                                                                      console.error("Notification error:", requests.error || unread.error);
+                                                                          return;
+                                                                            }
+
+                                                                              const pending = requests.count || 0;
+                                                                                const unreadCount = unread.count || 0;
+
+                                                                                  updateMessageBadge(pending + unreadCount);
+
+                                                                                    $("messagesTabBadge").title =
+                                                                                        `${unreadCount} unread messages, ${pending} pending requests`;
+
+                                                                                          $("messagesTabButton").setAttribute(
+                                                                                              "aria-label",
+                                                                                                  `Messages: ${unreadCount} unread, ${pending} pending requests`
+                                                                                                    );
+                                                                                                    };
+
+                                                                                                    loadMessages = async function () {
+                                                                                                      const userId = currentUser?.id;
+                                                                                                        const friendId = selectedMessageFriend;
+
+                                                                                                          await originalLoadMessages();
+
+                                                                                                            if (!userId || !friendId ||
+                                                                                                                  currentUser?.id !== userId ||
+                                                                                                                        selectedMessageFriend !== friendId) return;
+
+                                                                                                                          const status = $("messageStatus").textContent;
+                                                                                                                            if (status !== "Conversation loaded." &&
+                                                                                                                                  status !== "No messages yet.") return;
+
+                                                                                                                                    const { error } = await supabase.rpc(
+                                                                                                                                        "mark_messages_read",
+                                                                                                                                            { p_sender_id: friendId }
+                                                                                                                                              );
+
+                                                                                                                                                if (error) {
+                                                                                                                                                    messageStatus("Read tracking failed: " + errorText(error));
+                                                                                                                                                        return;
+                                                                                                                                                          }
+
+                                                                                                                                                            await refreshMessageBadge();
+                                                                                                                                                            };
+
+                                                                                                                                                            refreshMessageBadge();
+                                                                                                                                                            In
 </script>
 </body>
   </html>
