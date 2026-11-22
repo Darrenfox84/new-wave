@@ -2054,7 +2054,132 @@ loadMessages = async function () {
 
   $("messageHistory").replaceChildren(list);
 };
-                                                                                                                                                         
+    // NEW WAVE — LIVE MESSAGING
+let nwLiveChannel = null;
+let nwLiveUserId = null;
+
+function nwChatIsOpen() {
+  return !!(
+    currentUser &&
+    selectedMessageFriend &&
+    !document.hidden &&
+    !$("tab-messages").classList.contains("hidden")
+  );
+}
+
+async function nwHandleLiveMessage(payload) {
+  const me = nwLiveUserId;
+
+  if (!me || currentUser?.id !== me) return;
+
+  const msg = payload.new;
+  if (!msg) return;
+
+  const otherId =
+    msg.sender_id === me
+      ? msg.receiver_id
+      : msg.sender_id;
+
+  // Update the currently open conversation.
+  if (
+    nwChatIsOpen() &&
+    selectedMessageFriend === otherId
+  ) {
+    await loadMessages();
+  }
+
+  // Update the unread-message notification.
+  if (currentUser?.id === me) {
+    await refreshMessageBadge();
+  }
+}
+
+function nwStopLiveMessaging() {
+  const oldChannel = nwLiveChannel;
+  nwLiveChannel = null;
+  nwLiveUserId = null;
+
+  if (oldChannel) {
+    supabase.removeChannel(oldChannel);
+  }
+}
+
+function nwStartLiveMessaging(user) {
+  const userId = user?.id || null;
+
+  if (nwLiveUserId === userId) return;
+
+  nwStopLiveMessaging();
+
+  if (!userId) return;
+
+  nwLiveUserId = userId;
+
+  nwLiveChannel = supabase
+    .channel("new-wave-live-" + userId)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: `receiver_id=eq.${userId}`
+      },
+      nwHandleLiveMessage
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: `sender_id=eq.${userId}`
+      },
+      nwHandleLiveMessage
+    )
+    .subscribe(status => {
+      if (status === "SUBSCRIBED") {
+        console.log("New Wave live messaging connected");
+        refreshMessageBadge();
+      }
+
+      if (
+        status === "CHANNEL_ERROR" ||
+        status === "TIMED_OUT"
+      ) {
+        console.warn(
+          "Live messaging connection:",
+          status
+        );
+      }
+    });
+}
+
+// Start and stop updates when logging in or out.
+const nwOriginalSetUser = setUser;
+
+setUser = function(user) {
+  nwOriginalSetUser(user);
+  nwStartLiveMessaging(user);
+};
+
+// Refresh when returning to the website.
+document.addEventListener(
+  "visibilitychange",
+  () => {
+    if (!document.hidden && currentUser) {
+      refreshMessageBadge();
+
+      if (nwChatIsOpen()) {
+        loadMessages();
+      }
+    }
+  }
+);
+
+// Start for users already logged in.
+nwStartLiveMessaging(currentUser);
+                                                                                                                                                     
 </script>
 </body>
   </html>
