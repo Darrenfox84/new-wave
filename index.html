@@ -2179,7 +2179,322 @@ document.addEventListener(
 
 // Start for users already logged in.
 nwStartLiveMessaging(currentUser);
-                                                                                                                                                     
+     // NEW WAVE — CONVERSATION INBOX
+const nwInboxCSS = document.createElement("style");
+
+nwInboxCSS.textContent = `
+  #nwConversationInbox {
+    margin:16px 0 24px;
+  }
+  #nwConversationInbox h3 {
+    margin:0 0 10px;
+  }
+  .nw-inbox-item {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    width:100%;
+    margin:8px 0;
+    padding:13px;
+    border:1px solid #48415d;
+    border-radius:14px;
+    background:#252239;
+    color:white;
+    text-align:left;
+    cursor:pointer;
+  }
+  .nw-inbox-item.selected {
+    border-color:#b56cff;
+    background:#34264e;
+  }
+  .nw-inbox-main {
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    min-width:0;
+    flex:1;
+  }
+  .nw-inbox-name {
+    font-weight:700;
+  }
+  .nw-inbox-preview {
+    color:#c4bfd6;
+    font-size:13px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .nw-inbox-side {
+    display:flex;
+    flex-direction:column;
+    gap:7px;
+    align-items:flex-end;
+    flex-shrink:0;
+  }
+  .nw-inbox-time {
+    font-size:11px;
+    color:#d5cce4;
+  }
+  .nw-inbox-count {
+    background:#dbb5ff;
+    color:#20132f;
+    border-radius:999px;
+    padding:2px 8px;
+    font-size:12px;
+    font-weight:800;
+  }
+`;
+
+document.head.append(nwInboxCSS);
+
+const nwInbox = document.createElement("section");
+nwInbox.id = "nwConversationInbox";
+nwInbox.setAttribute("aria-label", "Conversations");
+
+$("messageRequestForm").closest(".post").before(nwInbox);
+
+const nwOldSelectLabel = $("messageFriend").closest("label");
+const nwOldOpenButton = $("openConversation");
+
+let nwInboxVersion = 0;
+let nwInboxTimer = null;
+
+function nwInboxFallback(show) {
+  nwOldSelectLabel.style.display = show ? "" : "none";
+  nwOldOpenButton.style.display = show ? "" : "none";
+}
+
+function nwScheduleInbox() {
+  if (
+    !currentUser ||
+    document.hidden ||
+    $("tab-messages").classList.contains("hidden")
+  ) return;
+
+  clearTimeout(nwInboxTimer);
+  nwInboxTimer = setTimeout(nwRenderInbox, 200);
+}
+
+async function nwRenderInbox() {
+  const userId = currentUser?.id;
+  const version = ++nwInboxVersion;
+
+  if (!userId) {
+    nwInbox.replaceChildren();
+    return;
+  }
+
+  const options = [...$("messageFriend").options]
+    .filter(o => o.value);
+
+  const heading = node("h3", "Conversations");
+
+  if (!options.length) {
+    const empty = node(
+      "p",
+      "No conversations yet. Add a friend or accept a message request.",
+      "small"
+    );
+
+    nwInbox.replaceChildren(heading, empty);
+    nwInboxFallback(false);
+    return;
+  }
+
+  try {
+    const summaries = await Promise.all(
+      options.map(async option => {
+        const friendId = option.value;
+
+        const [latest, unread] = await Promise.all([
+          supabase.from("messages")
+            .select("sender_id,content,created_at")
+            .or(
+              `and(sender_id.eq.${userId},receiver_id.eq.${friendId}),and(sender_id.eq.${friendId},receiver_id.eq.${userId})`
+            )
+            .order("created_at", {ascending:false})
+            .limit(1),
+
+          supabase.from("messages")
+            .select("id", {count:"exact",head:true})
+            .eq("receiver_id", userId)
+            .eq("sender_id", friendId)
+            .is("read_at", null)
+        ]);
+
+        if (latest.error || unread.error) {
+          throw latest.error || unread.error;
+        }
+
+        return {
+          id:friendId,
+          name:option.textContent,
+          latest:latest.data?.[0] || null,
+          unread:unread.count || 0
+        };
+      })
+    );
+
+    if (
+      version !== nwInboxVersion ||
+      currentUser?.id !== userId
+    ) return;
+
+    summaries.sort((a,b) =>
+      (Date.parse(b.latest?.created_at || 0) || 0) -
+      (Date.parse(a.latest?.created_at || 0) || 0) ||
+      a.name.localeCompare(b.name)
+    );
+
+    const fragment = document.createDocumentFragment();
+    fragment.append(heading);
+
+    for (const chat of summaries) {
+      const button = node(
+        "button",
+        undefined,
+        "nw-inbox-item"
+      );
+
+      button.type = "button";
+
+      if (selectedMessageFriend === chat.id) {
+        button.classList.add("selected");
+      }
+
+      button.setAttribute(
+        "aria-label",
+        `Open conversation with ${chat.name}` +
+        (chat.unread ? `, ${chat.unread} unread` : "")
+      );
+
+      const main = node(
+        "span",
+        undefined,
+        "nw-inbox-main"
+      );
+
+      addText(
+        main,
+        "span",
+        chat.name,
+        "nw-inbox-name"
+      );
+
+      const preview = chat.latest
+        ? (chat.latest.sender_id === userId ? "You: " : "") +
+          (chat.latest.content || "")
+        : "No messages yet";
+
+      addText(
+        main,
+        "span",
+        preview,
+        "nw-inbox-preview"
+      );
+
+      const side = node(
+        "span",
+        undefined,
+        "nw-inbox-side"
+      );
+
+      if (chat.latest?.created_at) {
+        const date = new Date(chat.latest.created_at);
+
+        if (!Number.isNaN(date.getTime())) {
+          addText(
+            side,
+            "span",
+            new Intl.DateTimeFormat("en-GB", {
+              day:"numeric",
+              month:"short",
+              hour:"2-digit",
+              minute:"2-digit"
+            }).format(date),
+            "nw-inbox-time"
+          );
+        }
+      }
+
+      if (chat.unread) {
+        addText(
+          side,
+          "span",
+          chat.unread > 99 ? "99+" : String(chat.unread),
+          "nw-inbox-count"
+        );
+      }
+
+      button.append(main, side);
+
+      button.onclick = async () => {
+        if (currentUser?.id !== userId) return;
+
+        $("messageFriend").value = chat.id;
+        selectedMessageFriend = chat.id;
+
+        await loadMessages();
+        nwScheduleInbox();
+
+        $("messageHistory").scrollIntoView({
+          behavior:"smooth",
+          block:"nearest"
+        });
+      };
+
+      fragment.append(button);
+    }
+
+    nwInbox.replaceChildren(fragment);
+    nwInboxFallback(false);
+
+  } catch (error) {
+    if (
+      version !== nwInboxVersion ||
+      currentUser?.id !== userId
+    ) return;
+
+    nwInbox.replaceChildren(
+      heading,
+      node(
+        "p",
+        "Could not load conversation previews: " +
+          errorText(error),
+        "small"
+      )
+    );
+
+    // Keep the old dropdown usable if loading fails.
+    nwInboxFallback(true);
+  }
+}
+
+// Extend existing conversation loading.
+const nwPreviousLoadFriends = loadMessageFriends;
+
+loadMessageFriends = async function () {
+  await nwPreviousLoadFriends();
+  nwScheduleInbox();
+};
+
+// Update inbox when unread notifications refresh.
+const nwPreviousBadge = refreshMessageBadge;
+
+refreshMessageBadge = async function () {
+  await nwPreviousBadge();
+  nwScheduleInbox();
+};
+
+// Load inbox if the Messages tab is already open.
+if (
+  currentUser &&
+  !$("tab-messages").classList.contains("hidden")
+) {
+  loadMessageFriends();
+}
+                                                                                                                                                
 </script>
 </body>
   </html>
