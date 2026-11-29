@@ -48,7 +48,7 @@ footer{text-align:center;padding:20px;border-top:1px solid var(--border)}
 <h2>Create your account</h2>
 <form id="signupForm"><label>Email<input id="signupEmail" type="email" autocomplete="email" required></label>
 <label>Password (at least 6 characters)<input id="signupPassword" type="password" autocomplete="new-password" minlength="6" required></label>
-
+<label>Date of birth<input id="signupDOB" type="date" autocomplete="bday" required></label>
 <div style="margin:18px 0;">
   <label>
     <input
@@ -544,7 +544,13 @@ $("settingsExportData").onclick=async()=>{
 $("signupForm").onsubmit=async e=>{
   e.preventDefault();const b=e.submitter;b.disabled=true;message("Creating your account...");
   try{
-    const {data,error}=await supabase.auth.signUp({email:$("signupEmail").value.trim(),password:$("signupPassword").value,options:{emailRedirectTo:location.origin+location.pathname}});
+    const dob = $("signupDOB").value;
+const cutoff = new Date();
+cutoff.setFullYear(cutoff.getFullYear() - 16);
+if (!dob || new Date(dob + "T00:00:00") > cutoff) {
+  throw new Error("You must be at least 16 years old to join New Wave.");
+}
+const {data,error}=await supabase.auth.signUp({email:$("signupEmail").value.trim(),password:$("signupPassword").value,options:{emailRedirectTo:location.origin+location.pathname,data:{date_of_birth:dob}}});
     if(error)throw error;
     if(data.session){setUser(data.user);message("Account created. Welcome to New Wave!");}
     else message("Check your email for a confirmation link, then return here and log in.");
