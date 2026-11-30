@@ -311,7 +311,14 @@ footer{text-align:center;padding:20px;border-top:1px solid var(--border)}
 <label>Looking for<input id="lookingFor" maxlength="200" placeholder="Singer, drummer, producer..." required></label>
 <label>Project details<textarea id="collabDescription" maxlength="1000" placeholder="Describe your project"></textarea></label>
 <button type="submit">Post collaboration</button></form><p id="collabMessage"></p>
-<hr class="divider"><h2>Open collaboration requests</h2><button id="refreshCollabs" class="secondary">Refresh</button><div id="collabs"></div>
+<hr class="divider">
+<h2>Open collaboration requests</h2>
+<button id="refreshCollabs" class="secondary">Refresh</button>
+<div id="collabs"></div>
+
+<hr class="divider">
+<h2>My closed collaborations</h2>
+<div id="closedCollabs"></div>
 </section>
 <section id="tab-friends" class="card hidden"><h2>Friends</h2>
 <p>Connect with artists you want to work with again.</p>
@@ -1076,6 +1083,7 @@ $("collabForm").onsubmit=async e=>{
 };
 async function loadCollabs(){
   if(!currentUser)return;
+await loadClosedCollabs();
 
   const target=$("collabs");
   target.textContent="Loading...";
@@ -1207,6 +1215,73 @@ if(c.user_id===currentUser.id){
   });
 }
   $("refreshCollabs").onclick=loadCollabs;
+
+async function loadClosedCollabs(){
+  if(!currentUser)return;
+
+  const me=currentUser.id;
+  const target=$("closedCollabs");
+  target.textContent="Loading...";
+
+  const {data,error}=await supabase
+    .from("collaborations")
+    .select("id,title,genre,looking_for,description")
+    .eq("user_id",me)
+    .eq("status","closed")
+    .order("created_at",{ascending:false});
+
+  if(currentUser?.id!==me)return;
+
+  target.replaceChildren();
+
+  if(error){
+    addText(target,"p","Could not load closed collaborations.");
+    return;
+  }
+
+  if(!data.length){
+    addText(target,"p","No closed collaborations.");
+    return;
+  }
+
+  data.forEach(c=>{
+    const card=node("article",undefined,"post");
+
+    addText(card,"h3",c.title);
+    addText(card,"p","Status: Closed");
+    addText(card,"p","Looking for: "+c.looking_for);
+
+    const reopen=node("button","Reopen collaboration");
+    reopen.type="button";
+
+    reopen.onclick=async()=>{
+      if(currentUser?.id!==me)return;
+      if(!confirm("Reopen this collaboration?"))return;
+
+      reopen.disabled=true;
+
+      const {data,error}=await supabase
+        .from("collaborations")
+        .update({status:"open"})
+        .eq("id",c.id)
+        .eq("user_id",me)
+        .eq("status","closed")
+        .select("id")
+        .maybeSingle();
+
+      if(error||!data){
+        alert("Could not reopen collaboration.");
+        reopen.disabled=false;
+        return;
+      }
+
+      await loadCollabs();
+    };
+
+    card.append(reopen);
+    target.append(card);
+  });
+}
 
 // Friends: requests are only visible to the sender and recipient through RLS.
 const friendStatus = text => $("friendStatus").textContent=text;
