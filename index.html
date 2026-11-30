@@ -244,7 +244,14 @@ footer{text-align:center;padding:20px;border-top:1px solid var(--border)}
 <label>Artist links (optional)
   <textarea id="artistLinks" placeholder="Spotify, YouTube, SoundCloud or social links (one per line)"></textarea>
 </label>
-
+<label>Who can contact me?
+<select id="messagePermission">
+<option value="everyone">Everyone on New Wave</option>
+<option value="friends">Accepted friends only</option>
+<option value="nobody">Nobody</option>
+</select>
+</label>
+<p class="small">Message requests require acceptance unless you are already friends. Safety restrictions still apply.</p>
 <button type="submit">Save profile</button></form><p id="profileMessage"></p>
 <hr class="divider">
 <h3>Blocked artists</h3>
@@ -1030,13 +1037,14 @@ $("uploadTrack").onclick=async()=>{
 };
 async function loadProfile(){
   if(!currentUser)return;
-  const {data,error}=await supabase.from("profiles").select("username,display_name,bio,avatar_url,genres,artist_links").eq("id",currentUser.id).maybeSingle();
+  const {data,error}=await supabase.from("profiles").select("username,display_name,bio,avatar_url,genres,artist_links,message_permission").eq("id",currentUser.id).maybeSingle();
   if(error){$("profileMessage").textContent="Could not load profile: "+errorText(error);return;}
   $("username").value=data?.username||"";
   $("displayName").value=data?.display_name||"";
   $("bio").value=data?.bio||"";
 $("genres").value=data?.genres||"";
   $("artistLinks").value=data?.artist_links||"";
+$("messagePermission").value=data?.message_permission==="artists"?"everyone":(data?.message_permission||"nobody");
   if (data?.avatar_url) {
   $("avatarPreview").src = data.avatar_url;
   $("avatarPreview").style.display = "block";
@@ -1051,7 +1059,7 @@ $("profileForm").onsubmit=async e=>{
   
 const {error}=await supabase.from("profiles").update({
 
-  username,display_name:$("displayName").value.trim(),bio:$("bio").value.trim(),genres:$("genres").value.trim(),artist_links:$("artistLinks").value.trim()
+  username,display_name:$("displayName").value.trim(),bio:$("bio").value.trim(),genres:$("genres").value.trim(),artist_links:$("artistLinks").value.trim(),message_permission:$("messagePermission").value
   }).eq("id",currentUser.id);
   $("profileMessage").textContent=error?"Save failed: "+errorText(error):"Profile saved!";
   b.disabled=false;
