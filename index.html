@@ -1075,21 +1075,67 @@ $("collabForm").onsubmit=async e=>{
   if(!error){e.target.reset();await loadCollabs();}b.disabled=false;
 };
 async function loadCollabs(){
-  if(!currentUser)return;const target=$("collabs");target.textContent="Loading...";
-  const {data,error}=await supabase.from("collaborations").select("title,genre,looking_for,description,created_at").eq("status","open").order("created_at",{ascending:false}).limit(30);
+  if(!currentUser)return;
+
+  const target=$("collabs");
+  target.textContent="Loading...";
+
+  const {data,error}=await supabase
+    .from("collaborations")
+    .select("id,user_id,title,genre,looking_for,description,created_at")
+    .eq("status","open")
+    .order("created_at",{ascending:false})
+    .limit(30);
+
   target.replaceChildren();
+
   if(error)return addText(target,"p","Could not load collaborations: "+errorText(error));
   if(!data.length)return addText(target,"p","No open collaborations yet.");
+
+  const ids=[...new Set(data.map(c=>c.user_id))];
+
+  const {data:artists}=await supabase
+    .from("artist_directory")
+    .select("id,username,display_name")
+    .in("id",ids);
+
+  const names=new Map(
+    (artists||[]).map(a=>[a.id,a])
+  );
+
   data.forEach(c=>{
     const card=node("article",undefined,"post");
+    const artist=names.get(c.user_id);
+
     addText(card,"h3",c.title);
-    addText(card,"p","Looking for: "+(c.looking_for||"Collaborators"));
+
+    addText(card,"p","Posted by: "+
+      (artist?.display_name||artist?.username||"New Wave artist"));
+
+    addText(card,"p","Looking for: "+
+      (c.looking_for||"Collaborators"));
+
     if(c.genre)addText(card,"p","Genre: "+c.genre,"small");
     if(c.description)addText(card,"p",c.description);
+
+    if(artist){
+      const view=node("button","View artist profile","secondary");
+      view.type="button";
+      view.onclick=()=>openArtist(c.user_id);
+      card.append(view);
+
+      if(c.user_id!==currentUser.id){
+        const contact=node("button","Request collaboration");
+        contact.type="button";
+        contact.onclick=()=>startArtistMessage(c.user_id,artist.username);
+        card.append(contact);
+      }
+    }
+
     target.append(card);
   });
 }
-$("refreshCollabs").onclick=loadCollabs;
+  $("refreshCollabs").onclick=loadCollabs;
 
 // Friends: requests are only visible to the sender and recipient through RLS.
 const friendStatus = text => $("friendStatus").textContent=text;
