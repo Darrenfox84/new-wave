@@ -908,7 +908,7 @@ async function loadBlockedArtists(){
   if(error){status.textContent="Could not load blocked artists: "+errorText(error);return;}
   if(!data?.length){addText(target,"p","You have not blocked any artists.","small");return;}
   const ids=data.map(item=>item.blocked_id);
-  const {data:profiles,error:profileError}=await supabase.from("profiles")
+  const {data:profiles,error:profileError}=await supabase.from("artist_directory")
     .select("id,username,display_name").in("id",ids);
   if(profileError){status.textContent="Could not load artist names: "+errorText(profileError);return;}
   const names=new Map((profiles||[]).map(p=>[p.id,p]));
@@ -1087,7 +1087,7 @@ $("refreshCollabs").onclick=loadCollabs;
 const friendStatus = text => $("friendStatus").textContent=text;
 async function getFriendProfiles(ids){
   if(!ids.length)return new Map();
-  const {data,error}=await supabase.from("profiles").select("id,username,display_name").in("id",[...new Set(ids)]);
+  const {data,error}=await supabase.from("artist_directory").select("id,username,display_name").in("id",[...new Set(ids)]);
   if(error)throw error;
   return new Map((data||[]).map(p=>[p.id,p]));
 }
@@ -1162,7 +1162,7 @@ $("friendSearchForm").onsubmit=async e=>{
   if(!/^[A-Za-z0-9_]{3,30}$/.test(username))return friendStatus("Enter a valid username.");
   button.disabled=true;
   try{
-    const {data:profile,error}=await supabase.from("profiles")
+    const {data:profile,error}=await supabase.from("artist_directory")
       .select("id,username,display_name").ilike("username",username).limit(1).maybeSingle();
     if(error)throw error;
     if(!profile){friendStatus("No artist found with that username.");return;}
@@ -1224,7 +1224,7 @@ async function startArtistMessage(userId,username){
     return;
   }
   if(!username){
-    const {data,error}=await supabase.from("profiles").select("username").eq("id",userId).maybeSingle();
+    const {data,error}=await supabase.from("artist_directory").select("username").eq("id",userId).maybeSingle();
     if(error||!data?.username){
       $("outgoingMessageRequestStatus").textContent="Could not find this artist's username.";
       return;
@@ -1446,7 +1446,7 @@ $("messageRequestForm").onsubmit = async e => {
   button.disabled=true;
   status.textContent="Checking artist...";
   try {
-    const {data:profile,error:lookupError}=await supabase.from("profiles")
+    const {data:profile,error:lookupError}=await supabase.from("artist_directory")
       .select("id,username").ilike("username",username).limit(1).maybeSingle();
     if (lookupError) throw lookupError;
     if (!profile) {status.textContent="Artist not found.";return;}
