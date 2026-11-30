@@ -697,7 +697,7 @@ async function openArtist(userId){
   ]);
   details.replaceChildren();
   loadArtistGallery(userId);
-  const profile=profileResult.data;
+  const profile=profileResult.data||(await supabase.from("artist_directory").select("username,display_name,genres").eq("id",userId).maybeSingle()).data;
   if (profile?.avatar_url) {
   const avatar = document.createElement("img");
   avatar.src = profile.avatar_url;
@@ -935,7 +935,7 @@ $("refreshBlockedArtists").onclick=loadBlockedArtists;
 async function searchArtists(term=""){
   if(!currentUser)return;
   const target=$("artistSearchResults");target.textContent="Searching artists...";
-  let query=supabase.from("profiles").select("id,username,display_name,bio,genres").order("username",{ascending:true}).limit(40);
+  let query=supabase.from("artist_directory").select("id,username,display_name,genres").eq("discoverable",true).order("username",{ascending:true}).limit(40);
   const clean=term.trim().replace(/^@/,"");
   if(clean){
     // Escape PostgREST OR-filter punctuation; user input is a search term, not a filter expression.
@@ -993,7 +993,7 @@ async function loadFeed(){
   const ids=[...new Set(data.map(t=>t.user_id).filter(Boolean))];
   let names={};
   if(ids.length){
-    const {data:artists}=await supabase.from("profiles").select("id,username,display_name").in("id",ids);
+    const {data:artists}=await supabase.from("artist_directory").select("id,username,display_name").in("id",ids);
     for(const a of artists||[])names[a.id]=a.display_name||a.username||"View artist profile";
   }
   for(const t of data){
