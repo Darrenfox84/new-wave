@@ -1131,7 +1131,78 @@ async function loadCollabs(){
         card.append(contact);
       }
     }
+if(c.user_id===currentUser.id){
 
+  const edit=node("button","Edit collaboration","secondary");
+  edit.type="button";
+
+  edit.onclick=async()=>{
+    const title=prompt("Project title",c.title);
+    if(title===null)return;
+
+    const genre=prompt("Genre",c.genre||"");
+    if(genre===null)return;
+
+    const looking=prompt("Looking for",c.looking_for||"");
+    if(looking===null)return;
+
+    const description=prompt("Project details",c.description||"");
+    if(description===null)return;
+
+    if(!title.trim()||!looking.trim()||
+       title.length>200||genre.length>80||
+       looking.length>200||description.length>1000){
+      alert("Please check your project details and character limits.");
+      return;
+    }
+
+    const {data,error}=await supabase
+      .from("collaborations")
+      .update({
+        title:title.trim(),
+        genre:genre.trim(),
+        looking_for:looking.trim(),
+        description:description.trim()
+      })
+      .eq("id",c.id)
+      .eq("user_id",currentUser.id)
+      .eq("status","open")
+      .select("id")
+      .maybeSingle();
+
+    if(error||!data){
+      alert("Could not update collaboration.");
+      return;
+    }
+
+    await loadCollabs();
+  };
+
+  const close=node("button","Close collaboration","secondary");
+  close.type="button";
+
+  close.onclick=async()=>{
+    if(!confirm("Close this collaboration request?"))return;
+
+    const {data,error}=await supabase
+      .from("collaborations")
+      .update({status:"closed"})
+      .eq("id",c.id)
+      .eq("user_id",currentUser.id)
+      .eq("status","open")
+      .select("id")
+      .maybeSingle();
+
+    if(error||!data){
+      alert("Could not close collaboration.");
+      return;
+    }
+
+    await loadCollabs();
+  };
+
+  card.append(edit,close);
+}
     target.append(card);
   });
 }
