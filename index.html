@@ -254,6 +254,24 @@ footer{text-align:center;padding:20px;border-top:1px solid var(--border)}
 <p class="small">Message requests require acceptance unless you are already friends. Safety restrictions still apply.</p>
 <button type="submit">Save profile</button></form><p id="profileMessage"></p>
 <hr class="divider">
+<h3>Private age declaration</h3>
+
+<p class="small">
+New Wave is for artists aged 16 and over.
+Your date of birth is not displayed to other artists.
+</p>
+
+<form id="ageDeclarationForm" class="hidden">
+<label>Date of birth
+<input type="date" id="privateDOB" required>
+</label>
+
+<button type="submit" id="declareAgeButton">
+Confirm age declaration
+</button>
+</form>
+
+<p id="ageDeclarationStatus" role="status"></p>
 <h3>Blocked artists</h3>
 <p class="small">Only you can manage your blocked list. Blocked artists cannot start new conversations with you.</p>
 <button type="button" class="secondary" id="refreshBlockedArtists">Refresh blocked artists</button>
@@ -491,7 +509,24 @@ if (user) {
   $("resetPasswordBox").classList.toggle("hidden",!recoveryMode);
   $("userEmail").textContent=user?.email||"";
   $("settingsCurrentEmail").textContent=user?.email||"";
-  if(user&&changed){loadTracks();loadFeed();searchArtists();loadProfile();loadCollabs();loadFriends();loadBlockedArtists();loadMyGallery();refreshMessageBadge();}
+  if(changed){
+  $("ageDeclarationForm").reset();
+  $("ageDeclarationForm").classList.add("hidden");
+  $("ageDeclarationStatus").textContent="";
+}
+
+if(user&&changed){
+  loadTracks();
+  loadFeed();
+  searchArtists();
+  loadProfile();
+  loadCollabs();
+  loadFriends();
+  loadBlockedArtists();
+  loadMyGallery();
+  refreshMessageBadge();
+  loadAgeDeclaration();
+}
   if(!user){updateMessageBadge(0);if(messageBadgePoll){clearInterval(messageBadgePoll);messageBadgePoll=null;}}
   else if(!messageBadgePoll){messageBadgePoll=setInterval(()=>{if(!document.hidden)refreshMessageBadge();},30000);}
 }
@@ -1042,7 +1077,73 @@ $("uploadTrack").onclick=async()=>{
     await loadTracks();await loadFeed();
   }catch(err){status.textContent="Upload failed: "+errorText(err);}finally{b.disabled=false;}
 };
-async function loadProfile(){
+async function loadAgeDeclaration(){
+  const me=currentUser?.id;
+  const form=$("ageDeclarationForm");
+  const status=$("ageDeclarationStatus");
+
+  form.classList.add("hidden");
+  form.reset();
+
+  if(!me)return;
+
+  status.textContent="Checking declaration...";
+
+  const {data,error}=await supabase.rpc(
+    "my_age_declaration_complete"
+  );
+
+  if(currentUser?.id!==me)return;
+
+  if(error){
+    status.textContent="Could not check declaration.";
+    return;
+  }
+
+  status.textContent=data
+    ?"Age declaration completed."
+    :"Please complete your private age declaration.";
+
+  form.classList.toggle("hidden",data===true);
+}
+
+$("ageDeclarationForm").onsubmit=async e=>{
+  e.preventDefault();
+
+  const me=currentUser?.id;
+  if(!me)return;
+
+  const dob=$("privateDOB").value;
+  const status=$("ageDeclarationStatus");
+  const button=$("declareAgeButton");
+
+  if(!dob)return;
+
+  if(!confirm("Confirm that this is your correct date of birth?"))return;
+
+  button.disabled=true;
+
+  try{
+    const {error}=await supabase.rpc(
+      "declare_my_age",
+      {p_date_of_birth:dob}
+    );
+
+    if(currentUser?.id!==me)return;
+
+    if(error){
+      status.textContent="Declaration unsuccessful: "+errorText(error);
+      return;
+    }
+
+    await loadAgeDeclaration();
+    await loadProfile();
+
+  }finally{
+    $("privateDOB").value="";
+    button.disabled=false;
+  }
+};
   if(!currentUser)return;
   const {data,error}=await supabase.from("profiles").select("username,display_name,bio,avatar_url,genres,artist_links,message_permission").eq("id",currentUser.id).maybeSingle();
   if(error){$("profileMessage").textContent="Could not load profile: "+errorText(error);return;}
