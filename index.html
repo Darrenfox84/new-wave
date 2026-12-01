@@ -760,6 +760,38 @@ async function openArtist(userId){
   details.appendChild(avatar);
   }
   addText(details,"h2",profile?.display_name||profile?.username||"New Wave artist");
+  const supporterArea = document.createElement("div");
+details.appendChild(supporterArea);
+
+supabase.from("site_supporter_badges")
+  .select("payment_mode")
+  .eq("user_id", userId)
+  .eq("visible", true)
+  .then(({ data, error }) => {
+    if (error || !data?.length) return;
+
+    const live = data.some(b => b.payment_mode === "live");
+
+    const badge = document.createElement("img");
+    badge.src = "site-supporter(1).png";
+    badge.alt = live
+      ? "Site Supporter"
+      : "Site Supporter — Sandbox Test";
+
+    badge.style.width = "85px";
+    badge.style.height = "85px";
+    badge.style.objectFit = "contain";
+    badge.style.margin = "8px 0";
+
+    badge.title = "This member has chosen to Ride the Wave, supporting independent music and helping keep New Wave free for all.";
+
+    supporterArea.appendChild(badge);
+
+    if (!live) {
+      addText(supporterArea, "p",
+        "Sandbox test badge", "small");
+    }
+  });
   if(userId!==currentUser.id){
     const controls=node("div",undefined,"inline");
     const contact=node("button","✉ Message Artist");
