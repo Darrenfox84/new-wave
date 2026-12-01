@@ -1209,7 +1209,83 @@ $("ageDeclarationForm").onsubmit=async e=>{
     button.disabled=false;
   }
 };
-  async function loadProfile(){ if(!currentUser)return;
+  async function loadSupporterSettings(){
+  if(!currentUser)return;
+
+  const uid = currentUser.id;
+  const panel = $("supporterSettings");
+  const status = $("supporterStatus");
+  const checkbox = $("supporterVisible");
+  const button = $("saveSupporterVisibility");
+
+  panel.classList.add("hidden");
+  button.disabled = true;
+  button.onclick = null;
+  status.textContent = "Checking supporter status...";
+
+  const {data,error} = await supabase
+    .from("site_supporter_badges")
+    .select("payment_mode,visible")
+    .eq("user_id",uid);
+
+  if(currentUser?.id !== uid)return;
+
+  if(error){
+    status.textContent = "Could not load supporter status.";
+    return;
+  }
+
+  if(!data?.length){
+    status.textContent = "Supporter badge not yet earned.";
+    return;
+  }
+
+  const badge = data.find(b => b.payment_mode === "live")
+    || data[0];
+
+  $("supporterMode").textContent =
+    badge.payment_mode === "test"
+    ? "Sandbox test badge"
+    : "Lifetime Site Supporter";
+
+  checkbox.checked = badge.visible;
+  panel.classList.remove("hidden");
+  status.textContent = "Your badge visibility is optional.";
+  button.disabled = false;
+
+  button.onclick = async () => {
+    if(currentUser?.id !== uid)return;
+
+    button.disabled = true;
+
+    const visible = checkbox.checked;
+
+    const {data:updated,error:saveError} = await supabase
+      .from("site_supporter_badges")
+      .update({visible})
+      .eq("user_id",uid)
+      .select("payment_mode,visible");
+
+    if(currentUser?.id !== uid)return;
+
+    if(saveError || !updated?.length){
+      status.textContent = "Could not save badge visibility.";
+    }else{
+      status.textContent = visible
+        ? "Your badge is now visible."
+        : "Your badge is now hidden.";
+    }
+
+    button.disabled = false;
+  };
+}
+
+document.querySelectorAll('[data-tab="profile"]')
+  .forEach(b => b.addEventListener("click",
+    loadSupporterSettings));
+
+async function loadProfile(){ if(!currentUser)return;
+  loadSupporterSettings();
   const {data,error}=await supabase.from("profiles").select("username,display_name,bio,avatar_url,genres,artist_links,message_permission").eq("id",currentUser.id).maybeSingle();
   if(error){$("profileMessage").textContent="Could not load profile: "+errorText(error);return;}
   $("username").value=data?.username||"";
