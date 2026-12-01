@@ -1415,15 +1415,40 @@ async function loadFriends(){
       const other=incoming?f.sender_id:f.receiver_id;
       const display=friendName(other,profiles);
       const card=node("div",undefined,"post");
-      addText(card,"strong",display);
       const username=profiles.get(other)?.username;
-      if(username)addText(card,"p","@"+username,"small");
-      const actions=node("div",undefined,"inline");
-      if(f.status==="accepted"){
-        accepted++;
-        const remove=node("button","Remove friend","secondary");
-        remove.onclick=()=>changeFriend(f.id,"remove",remove);
-        actions.append(remove);card.append(actions);list.append(card);
+
+if(f.status==="accepted" && profiles.has(other)){
+  const name=node("button",display,"artist-link");
+  name.type="button";
+  name.onclick=()=>openArtist(other);
+  card.append(name);
+}else{
+  addText(card,"strong",display);
+}
+
+if(username)addText(card,"p","@"+username,"small");
+
+const actions=node("div",undefined,"inline");
+
+if(f.status==="accepted"){
+  accepted++;
+
+  if(profiles.has(other)){
+    const view=node("button","View profile","secondary");
+    view.onclick=()=>openArtist(other);
+
+    const message=node("button","Message");
+    message.onclick=()=>startArtistMessage(other,username);
+
+    actions.append(view,message);
+  }
+
+  const remove=node("button","Remove friend","secondary");
+  remove.onclick=()=>changeFriend(f.id,"remove",remove);
+
+  actions.append(remove);
+  card.append(actions);
+  list.append(card);
       }else if(f.status==="pending"){
         pending++;
         if(incoming){
