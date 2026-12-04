@@ -28,6 +28,8 @@ audio{width:100%;margin-top:12px}
 .gallery-item img,.gallery-item video,.gallery-item iframe{width:100%;aspect-ratio:16/10;object-fit:contain;background:#090814;border:0;border-radius:8px}
 .gallery-item iframe{aspect-ratio:16/9}.gallery-item p{overflow-wrap:anywhere}
 .gallery-item button{margin:4px 5px 4px 0}.gallery-item select{margin:6px 0}
+.youtube-consent{border:1px solid var(--border);border-radius:8px;background:#090814;padding:12px}
+.youtube-consent a{color:#48e7f5;text-decoration:underline}.youtube-consent .inline button{flex:1 1 120px;margin:4px 0}
 .gallery-note{font-size:13px;color:var(--muted)}#message{white-space:pre-wrap;padding:8px 0;color:#f0d4ff}
 label{display:block;color:#d6d1e6;font-weight:600}.divider{border:0;border-top:1px solid var(--border);margin:20px 0}
 footer{text-align:center;padding:20px;border-top:1px solid var(--border)}
@@ -576,6 +578,7 @@ $("resetPasswordForm").onsubmit=async e=>{
 };
 function setUser(user){
   const changed=currentUser?.id!==user?.id;
+  if(changed||!user)unloadYouTubePlayers();
   currentUser=user;
   if (!user) { selectedMessageFriend = null; showTab("discover"); }
   $("adminTabButton").classList.add("hidden");
@@ -627,6 +630,7 @@ function showTab(tab){
   if (tab === "admin" && $("adminTabButton").classList.contains("hidden")) {
   return;
 }
+  if($("tab-"+tab).classList.contains("hidden"))unloadYouTubePlayers();
   for(const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("active",b.dataset.tab===tab);
   for (const name of ["discover","music","profile","collab","friends","messages","artist","appeals","admin","settings"]) $("tab-"+name).classList.toggle("hidden",name!==tab);
 $("rideTheWave").classList.toggle("hidden", tab !== "discover");
@@ -971,6 +975,48 @@ function youtubeVideoId(raw){
     return /^[A-Za-z0-9_-]{11}$/.test(id)?id:null;
   }catch{return null;}
 }
+// Each video requires opt-in for this gallery view. No remote thumbnail or frame before consent.
+function unloadYouTubePlayers(){
+  document.querySelectorAll("button[data-youtube-withdraw]").forEach(button=>button.click());
+}
+function renderYouTubeConsent(card,id,caption){
+  if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;
+  const panel=node("div",undefined,"youtube-consent");
+  card.append(panel);
+  function showPrompt(moveFocus=false,notice=""){
+    panel.replaceChildren();
+    addText(panel,"strong","YouTube video");
+    addText(panel,"p","If you allow this video, your browser connects to YouTube (Google). Google may receive your IP address and device information, and may use cookies or similar technologies for playback, security, measurement and advertising. You can decline and keep using New Wave.","small");
+    const privacy=node("a","Google / YouTube privacy policy","small");
+    privacy.href="https://policies.google.com/privacy?hl=en-GB";
+    privacy.target="_blank";privacy.rel="noopener noreferrer";
+    panel.append(privacy);
+    const actions=node("div",undefined,"inline");
+    const allow=node("button","Allow and load video","secondary");allow.type="button";
+    const refuse=node("button","Don't load","secondary");refuse.type="button";
+    const status=node("p",notice,"small");status.setAttribute("role","status");
+    refuse.onclick=()=>{status.textContent="Video not loaded. You can change your choice at any time.";};
+    allow.onclick=()=>{
+      if(!panel.isConnected||!allow.isConnected)return;
+      panel.replaceChildren();
+      const frame=document.createElement("iframe");
+      frame.title=caption||"Artist YouTube video";
+      frame.loading="lazy";
+      frame.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+      frame.allowFullscreen=true;
+      frame.referrerPolicy="strict-origin-when-cross-origin";
+      const withdraw=node("button","Withdraw consent / unload video","secondary");
+      withdraw.type="button";withdraw.dataset.youtubeWithdraw="true";
+      withdraw.onclick=e=>showPrompt(e.isTrusted,"Video unloaded. This stops further loading here, but does not erase data already collected by YouTube.");
+      frame.src="https://www.youtube-nocookie.com/embed/"+id;
+      panel.append(frame,withdraw);
+      withdraw.focus();
+    };
+    actions.append(allow,refuse);panel.append(actions,status);
+    if(moveFocus&&panel.isConnected)allow.focus();
+  }
+  showPrompt();
+}
 function galleryNotice(text){$("galleryStatus").textContent=text;}
 async function galleryItemsFor(artistId,owner){
   let q=supabase.from("artist_media").select("id,artist_id,media_type,storage_path,youtube_url,caption,is_public,created_at")
@@ -989,8 +1035,7 @@ async function renderGallery(artistId,target,owner){
     const card=node("article",undefined,"gallery-item");
     if(item.media_type==="youtube"){
       const id=youtubeVideoId(item.youtube_url||"");
-      if(id){const frame=document.createElement("iframe");frame.src="https://www.youtube-nocookie.com/embed/"+id;
-        frame.title=item.caption||"Artist YouTube video";frame.loading="lazy";frame.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";card.append(frame);}
+      if(id)renderYouTubeConsent(card,id,item.caption);
       else addText(card,"p","Video link unavailable.");
     }else if(item.storage_path){
       // A signed URL is issued only after Supabase checks storage SELECT permissions.
